@@ -1,0 +1,7 @@
+interface:
+  display_name: "RoveForge 产品立项"
+  short_description: "在当前目录立项或恢复上次初始化，核对知识库、任务看板与私有仓库"
+  default_prompt: "使用 $project-init 检查当前目录和已有资源，先预览需要新建或补齐的内容，等我确认后执行。"
+
+policy:
+  allow_implicit_invocation: false

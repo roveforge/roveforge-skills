@@ -11,13 +11,15 @@
 
 ## 快速安装
 
-在目标项目根目录运行以下命令。将 `--skill` 后的名称换成上表中需要的 Skill 即可。
+在目标项目根目录打开终端，运行以下命令后再选择要安装的 Skill。
 
 ```bash
-npx skills@latest add roveforge/roveforge-skills --skill project-init --agent codex --copy
+npx skills@latest add roveforge/roveforge-skills
 ```
 
-安装位置为 `.agents/skills/`。在同一目录打开 Codex，输入上表中的调用示例。
+用方向键移动，空格勾选一个或多个 Skill，回车确认。安装范围选 **Project**，确认安装摘要中包含 Codex，再完成安装。
+
+如需预先指定 Skill 和目标 Agent，可在命令末尾加上 `--skill project-init --agent codex`。
 
 ## 来源与许可
 

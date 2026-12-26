@@ -1,0 +1,7 @@
+interface:
+  display_name: "RoveForge 项目推进"
+  short_description: "恢复进行中的任务，推荐下一步，归档成果并在验收通过后交付"
+  default_prompt: "使用 $project-work 查看当前项目进度，优先恢复进行中的任务，推荐一项工作，等我确认后开始。"
+
+policy:
+  allow_implicit_invocation: false

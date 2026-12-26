@@ -7,6 +7,7 @@
 | Skill | 用途 | 调用示例 |
 | --- | --- | --- |
 | [`project-init`](skills/project-init/SKILL.md) | 新建或恢复产品项目，关联 GitHub、Outline 和 Vikunja | `$project-init 先预览立项计划` |
+| [`project-work`](skills/project-work/SKILL.md) | 继续日常任务，归档成果，验收通过后交付 | `$project-work 推荐下一项任务` |
 | [`git-commit`](skills/git-commit/SKILL.md) | 按逻辑分组改动，创建符合 Conventional Commits 规范的提交 | `$git-commit 只提交这次修复和测试` |
 
 ## 快速安装

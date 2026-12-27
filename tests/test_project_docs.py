@@ -13,6 +13,11 @@ DOCUMENT = {"id": "bd2d4f04-546e-4a26-bbee-b1c752c4f1c1",
             "revision": 6, "text": "  设备验证\r\n\r\n- [ ] 无屏运行\n"}
 
 
+def prd_example():
+    text = (DOCS / "references/prd/examples.md").read_text(encoding="utf-8")
+    return json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
+
+
 def checklist(*items):
     required = list(items) or ["PRD-1"]
     return dict(full_text=True, rules_verified=True, required=required, issues=[],
@@ -44,10 +49,10 @@ class ProjectDocs(unittest.TestCase):
                 rows.append((title, core, codes(required), codes(conditional)))
         self.assertEqual(rows, expected)
 
-    def run_tool(self, script, payload, invalid=False):
+    def run_tool(self, script, payload, invalid=False, *, args=()):
         with tempfile.TemporaryDirectory() as cwd:
             result = subprocess.run(
-                [sys.executable, "-B", str(DOCS / "scripts" / script)],
+                [sys.executable, "-B", str(DOCS / "scripts" / script), *args],
                 cwd=cwd, input=json.dumps(payload, ensure_ascii=False), text=True,
                 capture_output=True, timeout=10)
             self.assertEqual(list(Path(cwd).iterdir()), [])
@@ -93,6 +98,57 @@ class ProjectDocs(unittest.TestCase):
         result = self.run_tool("checks.py", data)
         self.assertIs(result["ready_for_acceptance"], ready)
         self.assertIs(bool(result["blockers"]), not ready)
+
+    def run_prd(self, data, invalid=False):
+        return self.run_tool("checks.py", data, invalid, args=("--concept-prd",))
+
+    def test_published_prd_example_is_runnable(self):
+        data = prd_example()
+        self.assertEqual(self.run_prd(data), {"ready_for_acceptance": True, "blockers": []})
+        self.run_tool("checks.py", data, invalid=True)
+
+    def test_prd_catches_missing_checks_even_if_plan_list_is_incomplete(self):
+        data = prd_example()
+        for key in ("PRD", "PRD-USER", "PRD-SCOPE", "PRD-AC", "PRD-POC", "RTM", "RISK",
+                    "MRD", "UXD", "需求/REQ-001", "追溯/REQ-002", "可追溯性"):
+            with self.subTest(key=key):
+                reduced = dict(data, required=[k for k in data["required"] if k != key],
+                               checks=[c for c in data["checks"] if c["id"] != key])
+                result = self.run_prd(reduced)
+                self.assertFalse(result["ready_for_acceptance"])
+                self.assertIn(f"缺少检查记录：{key}", result["blockers"])
+
+    def test_prd_scope_needs_both_directions(self):
+        data = prd_example()
+        data["requirements"] = ["REQ-001", "REQ-020"]
+        result = self.run_prd(data)
+        self.assertFalse(result["ready_for_acceptance"])
+        for prefix in ("需求", "追溯"):
+            self.assertIn(f"缺少检查记录：{prefix}/REQ-020", result["blockers"])
+            self.assertIn(f"超出已核实的首版需求范围：{prefix}/REQ-002", result["blockers"])
+
+    def test_prd_rejects_bad_scope(self):
+        for ids in (None, [], "REQ-001", ["  "], [None], ["TBD"], ["X", " X "]):
+            with self.subTest(ids=ids):
+                self.run_prd(dict(prd_example(), requirements=ids), invalid=True)
+        self.run_prd(checklist("PRD"), invalid=True)
+
+    def test_prd_applicability_and_evidence(self):
+        for key, change in (("UXD", {"result": "不适用"}), ("UXD", {"result": "未核实"}),
+                            ("MRD", {"evidence": "待确认"}), ("MRD", {"result": "通过"}),
+                            ("需求/REQ-001", {"result": "不适用"}),
+                            ("追溯/REQ-002", {"evidence": "—"})):
+            with self.subTest(key=key, change=change):
+                data = prd_example()
+                next(c for c in data["checks"] if c["id"] == key).update(change)
+                self.assertFalse(self.run_prd(data)["ready_for_acceptance"])
+
+    def test_prd_keeps_common_and_extra_gates(self):
+        for change in (dict(full_text=False), dict(rules_verified=False),
+                       dict(issues=[dict(level="P3", detail="第 2 节错别字")]),
+                       dict(required=prd_example()["required"] + ["项目约定的离线演示"])):
+            with self.subTest(change=change):
+                self.assertFalse(self.run_prd(dict(prd_example(), **change))["ready_for_acceptance"])
 
     def test_merged_concept_needs_each_section(self):
         data = checklist("PRD", "RTM", "RISK")

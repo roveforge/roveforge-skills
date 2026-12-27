@@ -36,7 +36,7 @@
 
 ## 复核检查记录
 
-汇总一份完整文档的检查结果时，可用 `python3 -B <Skill目录>/scripts/checks.py` 从标准输入读取 JSON，检查是否漏项。它不读平台、不代替原文审查或用户决定。用真实记录替换下例，示例故意不完整，应返回阻塞项。
+汇总一份完整文档的检查结果时，可用 `python3 -B <Skill目录>/scripts/checks.py` 从标准输入读取 JSON，检查是否漏项。它不读平台、不代替原文审查或用户决定。完整 Concept PRD 按[专用清单](../prd/checklist.md)增加 `--concept-prd` 和首版需求编号。以下为通用模式的漏项反例，应返回阻塞项。
 
 ```json
 {

@@ -1,0 +1,4 @@
+interface:
+  display_name: "RoveForge 研发文档"
+  short_description: "编写和审查项目研发文档，核对阶段规范、修订版本与验收依据"
+  default_prompt: "使用 $project-docs 只读审查当前项目的研发文档，列出质量缺陷、证据和待核实项。"

@@ -8,7 +8,10 @@
 | --- | --- | --- |
 | [`project-init`](skills/project-init/SKILL.md) | 新建或恢复产品项目，关联 GitHub、Outline 和 Vikunja | `$project-init 先预览立项计划` |
 | [`project-work`](skills/project-work/SKILL.md) | 继续日常任务，归档成果，验收通过后交付 | `$project-work 推荐下一项任务` |
+| [`project-docs`](skills/project-docs/SKILL.md) | 编写和审查研发文档，核对版本、证据和批准基线 | `$project-docs 只读审查当前 PRD` |
 | [`git-commit`](skills/git-commit/SKILL.md) | 按逻辑分组改动，创建符合 Conventional Commits 规范的提交 | `$git-commit 只提交这次修复和测试` |
+
+`project-docs` 第一批提供通用规范与只读检查工具。25 类文档的专用模板和清单将分批补充。缺少阶段指定的规范时可进行通用审查，正式验收保留为未核实。
 
 ## 快速安装
 

@@ -11,7 +11,9 @@
 | [`project-docs`](skills/project-docs/SKILL.md) | 编写和审查研发文档，核对版本、证据和批准基线 | `$project-docs 只读审查当前 PRD` |
 | [`git-commit`](skills/git-commit/SKILL.md) | 按逻辑分组改动，创建符合 Conventional Commits 规范的提交 | `$git-commit 只提交这次修复和测试` |
 
-`project-docs` 提供[通用规范](skills/project-docs/references/common/standards.md)、只读检查工具和 [PRD 专用指南](skills/project-docs/references/prd/guide.md)。Concept 的三项常规任务可共同完善一篇 PRD，用[模板](skills/project-docs/references/prd/template.md)起草，按[清单](skills/project-docs/references/prd/checklist.md)核对每条需求、初始追溯和风险。其他七类专用模块待补充。既有阶段沿用锁定的规范，缺少指定依据时正式验收保留为未核实。
+`project-docs` 提供[八类文档的编写指南和验收清单](skills/project-docs/SKILL.md)、标准模板、正反例和只读检查工具。按[阶段计划](skills/project-docs/references/common/standards.md)选择实际需要的内容，既有阶段沿用锁定版本。缺少指定依据时，正式验收保持未核实。
+
+从[产品需求示例](skills/project-docs/references/prd/examples.md)了解 Concept 交付，或跟随[桌面状态灯演练](skills/project-docs/references/common/trial.md)核对实验、设计、接口、测试、管理记录、评审和手册。检查工具复核记录完整性，实际证据与负责人决定需另行核实。
 
 ## 快速安装
 

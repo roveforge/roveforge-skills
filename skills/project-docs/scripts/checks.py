@@ -8,6 +8,19 @@ COMMON = ("完整性", "正确性", "一致性", "明确性", "可执行性",
           "可验证性", "可追溯性", "规范性", "时效性")
 CONCEPT_PRD = ("PRD", "PRD-USER", "PRD-SCOPE", "PRD-AC", "PRD-POC", "RTM", "RISK")
 CONDITIONAL = ("MRD", "UXD")
+STAGES = ("Concept", "PoC", "Design", "EVT", "DVT")
+# Full-document checks, conditional content, and the plan's unit of coverage.
+MODULES = {
+    "poc": (("POC", "POC-METHOD", "POC-DATA", "POC-DECISION"), ("TRR", "FEAS"), "假设"),
+    "sdd": (("SAD", "SDD-FLOW", "SDD-LIMIT", "SDD-VERIFY"),
+            ("HDS", "SDS", "FDS", "MDS", "DDS", "SEC"), "设计"),
+    "icd": (("ICD", "ICD-FORMAT", "ICD-STATE", "ICD-COMPAT", "ICD-TEST"), (), "接口"),
+    "tst": (("RTM",), (), "追溯"),
+    "log": (("PLAN", "LOG-TASK", "RISK", "LOG-HISTORY"), ("ADR", "CR"), "任务"),
+    "srr": (("SRR", "SRR-ENTRY", "SRR-EVIDENCE", "SRR-ISSUES", "SRR-DECISION",
+             "SRR-BASELINE"), (), "条件"),
+    "um": (("UM", "UM-START", "UM-RECOVER", "UM-VERIFY"), ("DEP",), "操作"),
+}
 
 
 def present(value):
@@ -22,22 +35,45 @@ def evidence(value):
     }
 
 
-def requirement_checks(data):
-    """Expand the independently confirmed scope into paired review records."""
-    ids = data.get("requirements")
+def scope_checks(data, field, prefixes):
+    """Expand identifiers independently supplied from the confirmed plan."""
+    ids = data.get(field)
     if not isinstance(ids, list) or not ids:
-        raise ValueError("需要非空的首版需求编号数组 requirements")
+        raise ValueError(f"需要非空的范围编号数组 {field}")
     seen = set()
     for key in ids:
         if not evidence(key) or key.strip() in seen:
-            raise ValueError("首版需求编号无效或重复")
+            raise ValueError(f"{field} 中的编号无效或重复")
         key = key.strip()
         seen.add(key)
-        yield f"需求/{key}"
-        yield f"追溯/{key}"
+        for prefix in prefixes:
+            yield f"{prefix}/{key}"
 
 
-def assess(data, *, concept_prd=False):
+def profile(data, concept_prd, module):
+    if "requirements" in data and not concept_prd:
+        raise ValueError("核对首版需求编号时请使用 --concept-prd")
+    if "items" in data and not module:
+        raise ValueError("核对模块范围时请使用 --module")
+    if concept_prd:
+        if module or data.get("stage", "Concept") != "Concept":
+            raise ValueError("--concept-prd 仅适用于 Concept PRD")
+        return CONCEPT_PRD, CONDITIONAL, ("需求", "追溯")
+    if not module:
+        return (), (), ()
+    stage = data.get("stage")
+    if stage not in STAGES:
+        raise ValueError("请提供阶段代号 stage")
+    fixed, conditional, prefix = MODULES[module]
+    if module == "tst":
+        if stage in ("Design", "EVT", "DVT"):
+            fixed += ("TP", "TC")
+        if stage in ("EVT", "DVT"):
+            fixed += (stage, "TST-RUN", "TST-DEFECT")
+    return fixed, conditional, (prefix,)
+
+
+def assess(data, *, concept_prd=False, module=None):
     if not isinstance(data, dict) or not all(isinstance(data.get(k), list)
                                              for k in ("required", "checks", "issues")):
         raise ValueError("需要 required、checks 和 issues 数组")
@@ -55,13 +91,13 @@ def assess(data, *, concept_prd=False):
             raise ValueError("必需项 ID 为空或重复")
         required.add(key.strip())
 
-    pairs = set()
-    if concept_prd:
-        pairs.update(requirement_checks(data))
-        required.update(CONCEPT_PRD)
-        required.update(pairs)
-    elif "requirements" in data:
-        raise ValueError("核对首版需求编号时请使用 --concept-prd")
+    fixed, conditional, prefixes = profile(data, concept_prd, module)
+    required.update(fixed)
+    if prefixes:
+        field = "requirements" if concept_prd else "items"
+        scoped = set(scope_checks(data, field, prefixes))
+        required.update(scoped)
+        markers = tuple(f"{prefix}/" for prefix in prefixes)
 
     seen = set()
     for item in data["checks"]:
@@ -78,13 +114,13 @@ def assess(data, *, concept_prd=False):
             blockers.append(f"{key} 缺少依据")
         if result != "通过" and not (result == "不适用" and key not in required):
             blockers.append(f"{key} {result}")
-        if concept_prd:
-            if key.startswith(("需求/", "追溯/")) and key not in pairs:
-                blockers.append(f"超出已核实的首版需求范围：{key}")
-            if key in CONDITIONAL and key not in required and result == "通过":
-                blockers.append(f"{key} 已适用，须纳入 required")
+        if prefixes and key.startswith(markers) and key not in scoped:
+            scope = "首版需求" if concept_prd else "计划"
+            blockers.append(f"超出已核实的{scope}范围：{key}")
+        if key in conditional and key not in required and result == "通过":
+            blockers.append(f"{key} 已适用，须纳入 required")
     # Exclusions need a recorded decision, but do not have to pass.
-    expected = required.union(CONDITIONAL) if concept_prd else required
+    expected = required.union(conditional)
     blockers.extend(f"缺少检查记录：{key}" for key in sorted(expected - seen))
 
     for issue in data["issues"]:
@@ -103,10 +139,12 @@ def assess(data, *, concept_prd=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--concept-prd", action="store_true", help="复核完整的 Concept PRD 记录")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--concept-prd", action="store_true", help="复核完整的 Concept PRD 记录")
+    mode.add_argument("--module", choices=sorted(MODULES), help="按模块、阶段和已确认范围核对记录")
     args = parser.parse_args()
     try:
-        result = assess(json.load(sys.stdin), concept_prd=args.concept_prd)
+        result = assess(json.load(sys.stdin), concept_prd=args.concept_prd, module=args.module)
         print(json.dumps(result, ensure_ascii=False))
     except ValueError as error:
         sys.exit(f"无法核对检查记录：{error}")

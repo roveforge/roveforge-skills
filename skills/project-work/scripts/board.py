@@ -1,4 +1,4 @@
-"""Group a complete Vikunja tasks_list snapshot without changing any project data."""
+"""Group a read-only Vikunja snapshot and check the evidence for offering review."""
 
 import argparse
 import json
@@ -55,7 +55,57 @@ def tasks(snapshot):
         raise ValueError("实际任务数与总数不符")
 
 
+def review_checks(plan, delivery, stage, project, regular, review, complete):
+    blockers = []
+    if not complete:
+        blockers.append("常规任务为空、未完成或存在未分类任务")
+    if not plan:
+        return blockers + ["缺少阶段计划与任务映射，仅供看板分组"]
+    if (not isinstance(plan.get("number"), str) or not plan["number"].strip()
+            or plan.get("stage") != stage or integer(plan.get("pm_id")) != project):
+        raise ValueError("请核实计划编号、阶段与所属项目")
+    review_id = plan.get("review_task_id")
+    if len(review) != 1 or review[0]["id"] != review_id:
+        blockers.append("需核实唯一评审任务 ID、所属项目及阶段标签")
+    elif review[0]["column"] != "待办":
+        blockers.append("评审任务已离开待办，核对原评审进度")
+
+    mapping = plan.get("task_ids", {})
+    if not isinstance(mapping, dict) or any(not key or key != key.strip() for key in mapping):
+        raise ValueError("请提供计划内常规任务编号与 ID 对象")
+    planned = {integer(i) for i in mapping.values()}
+    if len(planned) != len(mapping) or review_id in planned:
+        blockers.append("任务 ID 重复或与评审任务冲突")
+    if not planned or regular != planned:
+        blockers.append("计划与看板的常规任务范围不一致")
+    delivered = delivery.get("delivered_ids", [])
+    if not isinstance(delivered, list):
+        raise ValueError("请提供已验收且交付完成的任务 ID 数组")
+    verified = {integer(i) for i in delivered}
+    if len(verified) != len(delivered) or verified != planned:
+        blockers.append("逐项核实任务验收和交付记录")
+    if delivery.get("project_status") != "研发中" or delivery.get("stage_status") not in ("进行中", "待评审"):
+        blockers.append("先核实项目与阶段状态，保留已有进度")
+    for key, label in (("scope_verified", "交付范围与计划覆盖"),
+                       ("rules_verified", "阶段锁定规范"),
+                       ("evidence_verified", "验收依据"),
+                       ("review_verified", "唯一评审任务归属")):
+        if delivery.get(key) is not True:
+            blockers.append(f"{label}未核实")
+    return blockers
+
+
 def group(snapshot, stage, project, view):
+    plan, delivery = {}, {}
+    if isinstance(snapshot, dict) and "pages" in snapshot:
+        plan = snapshot.get("plan", {})
+        delivery = snapshot.get("delivery", {})
+        if not isinstance(plan, dict) or not isinstance(delivery, dict):
+            raise ValueError("计划与交付核实记录均应为对象")
+        snapshot = snapshot["pages"]
+    review_id = plan.get("review_task_id")
+    if review_id is not None:
+        integer(review_id)
     columns = {name: [] for name in COLUMNS}
     review, unclassified = [], []
     for task in tasks(snapshot):
@@ -77,8 +127,12 @@ def group(snapshot, stage, project, view):
         if len(stages) != 1:
             unclassified.append(dict(item, column=column))
         elif stage in stages:
-            if title.strip() == f"完成{STAGES[stage]}阶段评审":
+            same_title = title.strip() == f"完成{STAGES[stage]}阶段评审"
+            if task_id == review_id or (review_id is None and same_title):
                 review.append(dict(item, column=column))
+            elif same_title:
+                # A second candidate needs reconciliation before any normal delivery.
+                unclassified.append(dict(item, column=column))
             else:
                 columns[column].append(item)
 
@@ -86,8 +140,11 @@ def group(snapshot, stage, project, view):
         items.sort(key=lambda item: (-item["priority"], item["id"]))
     complete = (bool(columns["已完成"]) and not any(columns[c] for c in COLUMNS[:-1])
                 and not unclassified)
+    regular = {item["id"] for items in columns.values() for item in items}
+    blockers = review_checks(plan, delivery, stage, project, regular, review, complete)
     return dict(stage=stage, columns=columns, review=review,
-                unclassified=unclassified, regular_complete=complete)
+                unclassified=unclassified, regular_complete=complete,
+                can_offer_review=not blockers, review_blockers=blockers)
 
 
 if __name__ == "__main__":

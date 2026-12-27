@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from concept import TASKS, concept, single_line
 from project import IDS, directory_plan, identity, load, merge, metadata
 
 STAGES = [
@@ -15,13 +16,9 @@ STAGES = [
     ("EVT", "工程验证", "ea580c"),
     ("DVT", "设计验证", "16a34a"),
 ]
-TASKS = [
-    ("明确产品定位与目标用户", "说明为谁解决什么问题"),
-    ("梳理核心需求与产品边界", "列明首版必做项与暂缓项"),
-    ("编写产品需求规格说明书（PRD）", "在 Outline 提供可供评审的 PRD"),
-    ("完成产品定义阶段评审", "记录负责人确认的评审结论及遗留事项"),
-]
 SKILLS = {
+    "project-work": "日常任务使用 `project-work`。",
+    "project-docs": "研发文档使用 `project-docs`。",
     "git-commit": "提交前使用 `git-commit`。",
     "project-review": "阶段验收时使用 `project-review`。",
 }
@@ -55,14 +52,13 @@ def check_link(value, host):
 
 
 def build(data):
-    data = merge(load(), data)
+    saved = load()
+    data = merge(saved, data)
     data.update(identity(data))
     record = metadata(data)  # Check resource IDs even when the corresponding service is offline.
     for key in ("summary", "goal", "owner", "background", "audience", "scope"):
         value = data.get(key, "" if key in REQUIRED else "待明确")
-        if not isinstance(value, str) or not value.strip() or len(value.splitlines()) > 1:
-            raise ValueError(f"{key} 应为单行非空文本")
-        data[key] = value.strip()
+        data[key] = single_line(value, key)
     slug = data["slug"]
     installed = data.get("installed", [])
     if not isinstance(installed, list) or not all(isinstance(s, str) for s in installed):
@@ -89,6 +85,9 @@ def build(data):
             raise ValueError("Vikunja 链接中的项目 ID 与输入不符")
     if "outline_url" in data:
         links["Outline"] = check_link(data["outline_url"], "kb.roveforge.cn")
+    plan_url = check_link(data["plan_url"], "kb.roveforge.cn") if "plan_url" in data else None
+    existing = bool(saved or links or plan_url or any(data.get(key) for key in IDS))
+    concept_plan, tasks = concept(data, labels[0]["title"], plan_url, existing)
 
     def nav(exclude=None):
         return " · ".join(f"[{k}]({v})" for k, v in links.items() if k != exclude)
@@ -97,7 +96,7 @@ def build(data):
 
 **产品标识**　{slug}　 **负责人**　{data['owner']}　 **立项日期**　{data['date']}
 
-**项目状态**　已立项　 **当前阶段**　{labels[0]['title']}
+**项目状态**　已立项　 **当前阶段**　{labels[0]['title']}　 **阶段状态**　进行中
 
 {nav('Outline')}
 
@@ -110,7 +109,7 @@ def build(data):
 - 近期成果　完成立项信息确认
 - 当前工作　产品定义
 - 主要风险　待评估
-- 下一步　{TASKS[0][0]}
+- 下一步　{TASKS['T1'][0]}
 
 ## 产品介绍
 
@@ -121,7 +120,7 @@ def build(data):
 
 ## 项目文档
 
-文档创建后在此维护索引。"""
+{concept_plan['index']}"""
     files = {".gitignore": ".env\n.env.local\n*.pem\n*.key\n.DS_Store\n"}
     files["README.md"] = f"# {name}\n\n{data['summary']}\n\n{nav('GitHub')}".rstrip() + "\n"
     resources = [f"- 产品标识　{slug}"]
@@ -153,12 +152,13 @@ def build(data):
         "github": {"organization": "roveforge", "name": repo, "private": True,
                    "autoInit": False, "description": data["summary"]},
         "repository_settings": {"default_branch": "main", "has_issues": False, "has_wiki": False},
-        "outline": {"title": name, "text": homepage, "publish": True},
+        "outline": None if data.get("outline_id") or "Outline" in links or plan_url else
+                   {"title": name, "text": homepage, "publish": True},
+        "concept": concept_plan,
         "vikunja": {
             "title": name, "description": f"{data['summary']}\n\n{nav('Vikunja')}".strip(),
             "columns": ["待办", "进行中", "待验收", "已完成"], "labels": labels,
-            "tasks": [{"title": title, "description": goal, "label": labels[0]["title"],
-                       "column": "待办"} for title, goal in TASKS],
+            "tasks": tasks,
         },
         "missing_links": [k for k in ("GitHub", "Outline", "Vikunja") if k not in links],
         "missing_skills": [s for s in SKILLS if s not in installed],

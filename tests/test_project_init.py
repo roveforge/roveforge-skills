@@ -15,13 +15,19 @@ PM = "https://pm.roveforge.cn/projects/42"
 OUTLINE = "https://kb.roveforge.cn/doc/demo-test"
 LINKS = dict(github_url=GITHUB, pm_id=42, pm_url=PM, outline_url=OUTLINE)
 DOCUMENT_ID = "10000000-0000-4000-8000-123456789012"
+PLAN_URL = "https://kb.roveforge.cn/doc/log-test#h-concept"
+SKILLS = ["project-work", "project-docs", "git-commit", "project-review"]
+STAGE = "01 · Concept 产品定义"
+RULES = dict(version="规范演练版", commit="ab" * 20, verified=True)
 
 
 class LaunchReport(unittest.TestCase):
     def setUp(self):
         self.checks = dict(github_private=True, outline=True, vikunja=True, links=True,
                            local=True, first_push=True, has_issues=False, has_wiki=False,
-                           skills={"git-commit": "installed", "project-review": "installed"})
+                           concept_plan=True, rules_verified=True,
+                           task_ids={"T1": 1, "T2": 2, "T3": 3}, review_task_id=4,
+                           skills=dict.fromkeys(SKILLS, "installed"))
 
     def report(self):
         with tempfile.TemporaryDirectory() as root:
@@ -41,9 +47,10 @@ class LaunchReport(unittest.TestCase):
         self.assertEqual(len(report["follow_up"]), 2)
         self.assertIn("Issues", report["follow_up"][0])
         self.assertIn("project-review", report["follow_up"][1])
+        self.assertEqual(report["paused"], ["阶段批准和转换"])
 
     def test_settings_do_not_block(self):
-        self.assertEqual(self.report(), {"status": "立项完成", "blocking": [], "follow_up": []})
+        self.assertEqual(self.report(), {"status": "立项完成", "blocking": [], "follow_up": [], "paused": []})
         self.checks["has_wiki"] = True
         del self.checks["has_issues"]
         report = self.report()
@@ -52,7 +59,8 @@ class LaunchReport(unittest.TestCase):
 
     def test_required_checks_need_positive_evidence(self):
         self.checks["has_wiki"] = True
-        for field in ("github_private", "outline", "vikunja", "links", "local", "first_push"):
+        for field in ("github_private", "outline", "vikunja", "links", "local", "first_push",
+                      "concept_plan", "rules_verified"):
             for value in (False, None):
                 with self.subTest(field=field, value=value):
                     self.checks[field] = value
@@ -65,12 +73,34 @@ class LaunchReport(unittest.TestCase):
         self.assertEqual(self.report()["status"], "部分完成")
 
     def test_missing_or_unverified_skill_is_not_unpublished(self):
-        for state in ("missing", None):
+        for state in ("missing", "incompatible", None):
             self.checks["skills"]["project-review"] = state
             result = self.report()
             self.assertEqual(result["status"], "部分完成")
             self.assertIn("project-review", result["blocking"][0])
             self.assertEqual(result["follow_up"], [])
+
+    def test_mapping_needs_three_regular_and_one_distinct_review_id(self):
+        for bad in [None, True, -1, "4", 2]:
+            self.checks["review_task_id"] = bad
+            self.assertEqual(self.report()["status"], "部分完成")
+        self.checks["review_task_id"] = 4
+        for bad in [{}, {"T1": 1, "T2": 1, "T3": 3}, {"T1": 1, "T2": 2, "RV": 3}]:
+            self.checks["task_ids"] = bad
+            self.assertEqual(self.report()["status"], "部分完成")
+
+    def test_capability_limits_and_first_push(self):
+        self.checks["rules_verified"] = False
+        self.assertIn("正式文档验收", self.report()["paused"][0])
+        self.checks["skills"] = dict.fromkeys(SKILLS, "unpublished")
+        result = self.report()
+        self.assertEqual(result["status"], "立项完成")
+        self.assertEqual(len(result["paused"]), 4)
+        self.checks["first_push"] = False
+        self.assertEqual(self.report()["status"], "部分完成")
+        self.checks["first_push"] = True
+        del self.checks["rules_verified"]
+        self.assertEqual(self.report()["status"], "部分完成")
 
 
 class LaunchPlan(unittest.TestCase):
@@ -118,6 +148,9 @@ class LaunchPlan(unittest.TestCase):
         self.assertIn("```mermaid\nflowchart LR", page)
         self.assertEqual(page.count("<br/>未开始"), 4)
         self.assertIn("01 · Concept<br/>产品定义<br/>进行中", page)
+        self.assertIn("**阶段状态**　进行中", page)
+        self.assertIn("下一步　明确产品定位与目标用户", page)
+        self.assertIn("## 项目文档\n\n01 · Concept 产品定义阶段计划", page)
         board = plan["vikunja"]
         self.assertEqual(board["columns"], ["待办", "进行中", "待验收", "已完成"])
         labels = [label["title"] for label in board["labels"]]
@@ -130,6 +163,9 @@ class LaunchPlan(unittest.TestCase):
         for task in board["tasks"]:
             self.assertEqual(task["label"], labels[0])
             self.assertEqual(task["column"], "待办")
+            self.assertIn("计划 P-01 · 任务", task["description"])
+            for field in ("交付", "前置", "验收"):
+                self.assertIn(field, task["description"])
 
     def test_partial_then_complete(self):
         partial = self.run_plan(github_url=GITHUB, pm_id=42, pm_url=PM)
@@ -142,9 +178,10 @@ class LaunchPlan(unittest.TestCase):
         self.assertNotIn(OUTLINE, partial["vikunja"]["description"])
         full = self.run_plan(**LINKS, installed=["git-commit"])
         self.assertEqual(full["missing_links"], [])
-        self.assertEqual(full["missing_skills"], ["project-review"])
-        for body, links in [(full["outline"]["text"], [PM, GITHUB]),
-                            (full["vikunja"]["description"], [OUTLINE, GITHUB]),
+        self.assertEqual(full["missing_skills"], ["project-work", "project-docs", "project-review"])
+        self.assertIsNone(full["outline"])
+        self.assertIn(GITHUB, partial["outline"]["text"])
+        for body, links in [(full["vikunja"]["description"], [OUTLINE, GITHUB]),
                             (full["files"]["README.md"], [PM, OUTLINE])]:
             for link in links:
                 self.assertIn(link, body)
@@ -152,9 +189,87 @@ class LaunchPlan(unittest.TestCase):
         self.assertIn("git-commit", rules)
         self.assertNotIn("project-review", rules)
         self.assertNotIn("Concept", rules)
-        ready = self.run_plan(**LINKS, installed=["git-commit", "project-review"])
-        self.assertIn("project-review", ready["files"]["AGENTS.md"])
+        ready = self.run_plan(**LINKS, installed=SKILLS)
+        for skill in SKILLS:
+            self.assertIn(skill, ready["files"]["AGENTS.md"])
         self.assertEqual(ready["missing_skills"], [])
+
+    def test_initial_log_scope_and_document_gate(self):
+        plan = self.run_plan(audience="现场工程师", scope="仅离线",
+                             applicability={"MRD": "不适用，内部工具无需市场定位"})
+        concept = plan["concept"]
+        self.assertEqual(concept["log"]["title"], "06 · 研发管理记录")
+        body = concept["log"]["text"]
+        self.assertFalse(body.startswith("# "))
+        self.assertIn("## 阶段计划\n\n" + concept["section"], body)
+        self.assertNotIn("https://", body)
+        for phrase in ("P-01", "LOG-001", "预览待确认", "未锁定", "现场工程师", "仅离线",
+                       "内部工具", "UXD", "待负责人", "P0～P3", "复查通过", "待批准", "V1.0",
+                       "PRD", "RTM", "RISK", "SRR", "PoC 验证问题", PRODUCT["goal"]):
+            self.assertIn(phrase, body)
+        self.assertEqual(body.count("任务 ID　待建"), 4)
+        self.assertEqual(body.count("评审任务 ID"), 1)
+        for task in plan["vikunja"]["tasks"]:
+            self.assertIn(task["title"], body)
+        for file in plan["files"].values():
+            self.assertNotIn("P-01", file)
+            self.assertNotIn("LOG-001", file)
+
+    def test_rules_require_verification_fixed_source_and_compatible_install(self):
+        confirmed = dict(confirmation="负责人已确认本次预览", installed=["project-docs"])
+        self.assertIn("拟锁定", self.run_plan(rules=RULES)["concept"]["section"])
+        section = self.run_plan(**confirmed, rules=RULES)["concept"]["section"]
+        self.assertIn("已锁定", section)
+        self.assertIn(f"/tree/{RULES['commit']}/skills/project-docs/references", section)
+        for field in ("version", "commit", "verified"):
+            partial = {k: v for k, v in RULES.items() if k != field}
+            self.assertIn("未锁定", self.run_plan(**confirmed, rules=partial)["concept"]["section"])
+        for bad in ("master", "a" * 7, "0" * 40, None, False):
+            self.run_plan(invalid=True, rules=dict(RULES, commit=bad))
+        missing = self.run_plan(confirmation="已确认", rules=RULES)["concept"]["section"]
+        self.assertIn("未锁定", missing)
+        self.assertIn(RULES["commit"], missing)
+        self.run_plan(invalid=True, applicability={"MRD": "排除\n没有依据"})
+
+    def test_resume_preserves_plan_and_recovers_missing_mapping(self):
+        old = dict(**LINKS, plan_url=PLAN_URL, plan_number="P-old", rules=RULES)
+        plan = self.run_plan(**old)
+        self.assertIsNone(plan["outline"])
+        self.assertNotIn("log", plan["concept"])
+        self.assertNotIn(RULES["commit"], json.dumps(plan))
+        self.assertTrue(plan["concept"]["needs_lookup"])
+        self.assertEqual(plan["vikunja"]["tasks"], [])
+        tasks = [dict(pm_id=42, plan="P-old", stage=STAGE, key=key, id=i, title="改名",
+                      column="已完成", done=True) for i, key in enumerate(("T1", "T2", "T3", "RV"), 1)]
+        snapshot = dict(complete=True, mapped={"T1": 1}, tasks=tasks[:2])
+        partial = self.run_plan(**old, task_snapshot=snapshot)
+        self.assertEqual(partial["concept"]["task_ids"], {"T1": 1, "T2": 2})
+        self.assertIsNone(partial["concept"]["review_task_id"])
+        self.assertIn(PLAN_URL, partial["concept"]["index"])
+        pending = partial["vikunja"]["tasks"]
+        self.assertEqual(len(pending), 2)
+        for task, key in zip(pending, ("T3", "RV")):
+            self.assertIn(f"计划 P-old · 任务 {key}", task["description"])
+            self.assertIn(PLAN_URL, task["description"])
+        snapshot.update(tasks=tasks, mapped={"RV": 4, "T3": 3, "T2": 2, "T1": 1})
+        complete = self.run_plan(**old, task_snapshot=snapshot)
+        self.assertEqual(complete["vikunja"]["tasks"], [])
+        self.assertEqual(complete["concept"]["review_task_id"], 4)
+        self.assertNotIn("RV", complete["concept"]["task_ids"])
+
+    def test_ambiguous_mapping_cannot_create_replacements(self):
+        t = dict(pm_id=42, plan="P-01", stage=STAGE, key="T1", id=1)
+        snapshot = dict(complete=True, mapped={"T1": 1}, tasks=[t])
+        for change in (dict(complete=False), dict(mapped={"T1": 2}), dict(tasks=[]),
+                       dict(tasks=[t, dict(t, id=2)]), dict(tasks=[t, dict(t, key="RV")]),
+                       dict(mapped={"T1": True}), dict(mapped={"other": 3})):
+            self.run_plan(invalid=True, pm_id=42, task_snapshot=dict(snapshot, **change))
+        for change in (dict(pm_id=41), dict(stage="PoC"), dict(plan="P-02"), dict(id=True),
+                       dict(id=0), dict(key="X")):
+            self.run_plan(invalid=True, pm_id=42, task_snapshot=dict(snapshot, tasks=[dict(t, **change)]))
+        for url in (OUTLINE, "https://other.example/doc/demo", "https://kb.roveforge.cn/collection/demo"):
+            self.run_plan(invalid=True, **LINKS, plan_number="P-01", plan_url=url)
+        self.run_plan(invalid=True, plan_url=PLAN_URL)
 
     def test_incomplete_or_conflicting_input(self):
         for case in [dict(owner=""), dict(name="A\nB"), dict(slug="../other"),

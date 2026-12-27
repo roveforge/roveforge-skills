@@ -63,9 +63,15 @@ class ProjectWork(unittest.TestCase):
                        owner="Demo", date="2026-12-22", pm_id=42, view_id=7)
         saved = self.run_script(INIT / "project.py", product, "save", "--confirmed")
         self.assertEqual(saved.returncode, 0, saved.stderr)
+        # The project exists. Verify its initial task list is empty before populating it.
+        product.update(plan_number="P-01", plan_url="https://kb.roveforge.cn/doc/demo-log#concept",
+                       task_snapshot={"complete": True, "mapped": {}, "tasks": []})
         plan = self.run_script(INIT / "plan.py", product)
         self.assertEqual(plan.returncode, 0, plan.stderr)
         board = json.loads(plan.stdout)["vikunja"]
+        self.assertEqual(len(board["tasks"]), 4)
+        for entry in board["tasks"]:
+            self.assertIn(product["plan_url"], entry["description"])
         items = [task(i, t["column"], t["label"], title=t["title"])
                  for i, t in enumerate(board["tasks"], 1)]
         grouped = self.board(page(*items))

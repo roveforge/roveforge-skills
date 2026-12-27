@@ -13,13 +13,37 @@ DOCUMENT = {"id": "bd2d4f04-546e-4a26-bbee-b1c752c4f1c1",
             "revision": 6, "text": "  设备验证\r\n\r\n- [ ] 无屏运行\n"}
 
 
-def checklist():
-    return dict(full_text=True, rules_verified=True, required=["PRD-1"], issues=[],
+def checklist(*items):
+    required = list(items) or ["PRD-1"]
+    return dict(full_text=True, rules_verified=True, required=required, issues=[],
                 checks=[dict(id=k, result="通过", evidence="第 2 节实测记录")
-                        for k in DIMENSIONS + ["PRD-1"]])
+                        for k in DIMENSIONS + required])
 
 
 class ProjectDocs(unittest.TestCase):
+    def test_core_documents_preserve_content_and_applicability(self):
+        expected = [
+            ("01 · 产品需求规格说明书", "PRD", ["PRD"], ["MRD", "UXD"]),
+            ("02 · 技术研究与验证报告", "POC", ["POC"], ["TRR", "FEAS"]),
+            ("03 · 系统设计说明书", "SDD", ["SAD"], ["HDS", "SDS", "FDS", "MDS", "DDS", "SEC"]),
+            ("04 · 接口与协议规范", "ICD", [], ["ICD"]),
+            ("05 · 测试与验证", "TST", ["TP", "TC", "EVT", "DVT", "RTM"], []),
+            ("06 · 研发管理记录", "LOG", ["RISK"], ["ADR", "CR"]),
+            ("07 · 阶段评审", "SRR", ["SRR"], []),
+            ("08 · 产品使用与维护手册", "UM", ["UM"], ["DEP"]),
+        ]
+
+        def codes(cell):
+            return [] if cell == "—" else [item.split()[0] for item in cell.split("、")]
+
+        spec = (DOCS / "references/common/standards.md").read_text(encoding="utf-8")
+        rows = []
+        for line in spec.splitlines():
+            if line.startswith("|") and line.lstrip("| ")[:1].isdigit():
+                title, core, required, conditional = [c.strip() for c in line.strip("|").split("|")]
+                rows.append((title, core, codes(required), codes(conditional)))
+        self.assertEqual(rows, expected)
+
     def run_tool(self, script, payload, invalid=False):
         with tempfile.TemporaryDirectory() as cwd:
             result = subprocess.run(
@@ -69,6 +93,32 @@ class ProjectDocs(unittest.TestCase):
         result = self.run_tool("checks.py", data)
         self.assertIs(result["ready_for_acceptance"], ready)
         self.assertIs(bool(result["blockers"]), not ready)
+
+    def test_merged_concept_needs_each_section(self):
+        data = checklist("PRD", "RTM", "RISK")
+        self.check_ready(data, True)
+        for code in data["required"]:
+            with self.subTest(code=code):
+                remaining = [item for item in data["checks"] if item["id"] != code]
+                result = self.run_tool("checks.py", dict(data, checks=remaining))
+                self.assertFalse(result["ready_for_acceptance"])
+                self.assertIn(f"缺少检查记录：{code}", result["blockers"])
+
+    def test_split_design_requires_separate_child_checks(self):
+        self.check_ready(checklist("SAD"), True)
+        child = checklist("FDS")
+        self.check_ready(dict(child, full_text=False), False)
+        self.check_ready(dict(child, rules_verified=False), False)
+        self.check_ready(child, True)
+
+    def test_protocol_in_scope_cannot_be_excluded(self):
+        data = checklist("SAD")
+        data["checks"].append(dict(id="ICD", result="不适用", evidence="设计范围无跨端通信"))
+        self.check_ready(data, True)
+        data["required"].append("ICD")
+        self.check_ready(data, False)
+        data["checks"][-1].update(result="通过", evidence="第 5 节协议字段与设备端逐项核对")
+        self.check_ready(data, True)
 
     def test_defects_need_fix_and_recheck(self):
         for level in ("P0", "P1", "P2", "P3"):

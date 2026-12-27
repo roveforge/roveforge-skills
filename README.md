@@ -11,7 +11,7 @@
 | [`project-docs`](skills/project-docs/SKILL.md) | 编写和审查研发文档，核对版本、证据和批准基线 | `$project-docs 只读审查当前 PRD` |
 | [`git-commit`](skills/git-commit/SKILL.md) | 按逻辑分组改动，创建符合 Conventional Commits 规范的提交 | `$git-commit 只提交这次修复和测试` |
 
-`project-docs` 第一批提供通用规范与只读检查工具。25 类文档的专用模板和清单将分批补充。缺少阶段指定的规范时可进行通用审查，正式验收保留为未核实。
+`project-docs` 第一批提供通用规范与只读检查工具。[V1.1 文档规范](skills/project-docs/references/common/standards.md)将原 25 项内容归入八类核心文档，按需使用章节或子文档，逐项验收。既有阶段沿用锁定的规范。八类专用模板和清单将分批补充。缺少阶段指定的规范时可进行通用审查，正式验收保留为未核实。
 
 ## 快速安装
 

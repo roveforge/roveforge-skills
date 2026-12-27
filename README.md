@@ -9,6 +9,7 @@
 | [`project-init`](skills/project-init/SKILL.md) | 新建或恢复产品项目，关联三方资源、Concept 计划、验收规范与任务 | `$project-init 先预览立项计划` |
 | [`project-work`](skills/project-work/SKILL.md) | 推进日常任务，核对文档验收范围、交付结果和阶段评审条件 | `$project-work 推荐下一项任务` |
 | [`project-docs`](skills/project-docs/SKILL.md) | 编写和审查研发文档，核对版本、证据和批准基线 | `$project-docs 只读审查当前 PRD` |
+| [`project-review`](skills/project-review/SKILL.md) | 复核阶段交付、跟踪整改、归档批准基线并规划下一阶段 | `$project-review 只读核对目前能否开始阶段评审` |
 | [`git-commit`](skills/git-commit/SKILL.md) | 按逻辑分组改动，创建符合 Conventional Commits 规范的提交 | `$git-commit 只提交这次修复和测试` |
 
 `project-docs` 提供[八类文档的编写指南和验收清单](skills/project-docs/SKILL.md)、标准模板、正反例和只读检查工具。按[阶段计划](skills/project-docs/references/common/standards.md)选择实际需要的内容，既有阶段沿用锁定版本。缺少指定依据时，正式验收保持未核实。

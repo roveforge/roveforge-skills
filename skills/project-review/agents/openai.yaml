@@ -1,0 +1,7 @@
+interface:
+  display_name: "RoveForge 阶段评审"
+  short_description: "独立复核阶段交付物、跟踪整改、登记批准基线并规划下一阶段"
+  default_prompt: "使用 $project-review 只读核对当前阶段的评审条件，报告证据和缺口，等我同意后再开始正式评审。"
+
+policy:
+  allow_implicit_invocation: false
